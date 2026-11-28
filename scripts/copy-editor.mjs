@@ -8,7 +8,7 @@ if (existsSync(path.join(root, "local-history.mjs"))) {
   }
   copyFileSync(path.join(root, "index.html"), path.resolve("index.html"));
   mkdirSync("tests", { recursive: true });
-  for (const file of ["core.test.mjs", "local-history.test.mjs", "knockout.test.mjs", "fair-play.test.mjs", "display-date.test.mjs"]) {
+  for (const file of ["core.test.mjs", "local-history.test.mjs", "knockout.test.mjs", "third-place.test.mjs", "fair-play.test.mjs", "display-date.test.mjs"]) {
     let source = readFileSync(path.join(root, file), "utf8");
     for (const module of ["core", "poster", "display-date", "knockout", "fair-play", "local-history", "state-content", "snapshot"]) source = source.replaceAll(`'./${module}.mjs'`, `'../public/${module}.mjs'`);
     writeFileSync(path.resolve("tests", file), source);

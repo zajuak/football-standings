@@ -224,7 +224,11 @@ export function buildKnockoutPoster(knockout, { date = currentDisplayDate() } = 
     const target = finalPills[index];
     connect(root, target.x + (root.side === 'right' ? target.width : 0), target.y);
   });
-  const footerY = top + (men ? 4 * leafStride : 170) + 80;
+  const thirdPlace = bracket.thirdPlace;
+  const thirdPlaceY = finalY + 190;
+  addPill(finalPositions.home.x, thirdPlaceY, finalPillWidth, thirdPlace, 'home', 'left');
+  addPill(finalPositions.away.x, thirdPlaceY, finalPillWidth, thirdPlace, 'away', 'right');
+  const footerY = Math.max(top + (men ? 4 * leafStride : 170) + 80, thirdPlaceY + 125);
   const height = footerY + 90;
   const svg = [];
   svg.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
@@ -234,6 +238,7 @@ export function buildKnockoutPoster(knockout, { date = currentDisplayDate() } = 
   svg.push(text(center, 72, bracket.title, { size: fittedSize(bracket.title, width - 160, 40, 25), weight: 800, color: '#111111' }));
   svg.push(`<g fill="none" stroke="#a84b55" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter">${connectors.join('')}</g>`);
   for (const pill of pills) {
+    svg.push(`<g data-match="${escapeXml(pill.match.id)}" data-side="${pill.side}">`);
     const team = pill.match[pill.side];
     const name = team.name;
     const winner = pill.match.winnerName && pill.match.winnerName === team.name;
@@ -244,6 +249,14 @@ export function buildKnockoutPoster(knockout, { date = currentDisplayDate() } = 
     const labelWidth = pill.width - 24 - pill.scoreWidth - (pill.score ? scoreGap : 0);
     svg.push(bracketLabel(mirrored ? pill.x + pill.width - 12 : pill.x + 12, pill.y, name, labelWidth, { maximum: 26, minimum: 12, weight: 700, anchor: mirrored ? 'end' : 'start', color: nameColor }));
     svg.push(text(mirrored ? pill.x + 12 : pill.x + pill.width - 12, pill.y, pill.score, { size: 22, weight: winner ? 800 : 600, anchor: mirrored ? 'start' : 'end', color: eliminated ? '#f3f3f3' : winner ? '#a32636' : '#333333' }));
+    svg.push('</g>');
+  }
+  const champion = finalPills.find(pill => final.winnerName && final[pill.side].name === final.winnerName);
+  if (champion) {
+    const x = champion.side === 'home' ? champion.x + champion.width - 4 : champion.x + 4;
+    const y = champion.y - pillHeight / 2 - 4;
+    const angle = champion.side === 'home' ? 24 : -24;
+    svg.push(`<g class="champion-crown" data-side="${champion.side}" transform="translate(${x} ${y}) rotate(${angle})"><title>冠军：${escapeXml(final.winnerName)}</title><g fill="#f5c451" stroke="#ba8416" stroke-width="1.6" stroke-linejoin="round"><polygon points="-19,7 -22,-12 -10,-3 0,-19 10,-3 22,-12 19,7"/><rect x="-19" y="6" width="38" height="7" rx="2.5"/><circle cx="-22" cy="-13" r="2.5"/><circle cx="0" cy="-20" r="2.5"/><circle cx="22" cy="-13" r="2.5"/></g><circle cx="0" cy="1" r="2.5" fill="#fff4cf"/></g>`);
   }
   for (const node of details) {
     const legText = node.match.legs.map((leg, index) => leg.homeScore != null || leg.awayScore != null ? `${index === 0 ? '首回合' : '次回合'} ${leg.homeScore ?? ''}:${leg.awayScore ?? ''}` : '').filter(Boolean).join(' · ');
@@ -251,6 +264,9 @@ export function buildKnockoutPoster(knockout, { date = currentDisplayDate() } = 
   }
   svg.push(text(center, finalY, 'VS', { size: 56, weight: 700, color: '#b2b2b2' }));
   if (final.winnerName) svg.push(text(center, finalY + 70, `冠军 · ${final.winnerName}`, { size: 25, weight: 700, color: '#a32636' }));
+  svg.push(text(center, thirdPlaceY - 58, '季军赛', { size: 20, weight: 700, color: '#666666' }));
+  svg.push(text(center, thirdPlaceY, 'VS', { size: 30, weight: 700, color: '#b2b2b2' }));
+  if (thirdPlace.winnerName) svg.push(text(center, thirdPlaceY + 58, `季军 · ${thirdPlace.winnerName}`, { size: 22, weight: 700, color: '#a32636' }));
   svg.push(text(width - 70, footerY, '北京大学足球协会竞赛部', { size: 20, anchor: 'end', color: '#333333' }));
   svg.push(text(width - 70, footerY + 34, formatChineseDate(date), { size: 20, anchor: 'end', color: '#333333' }));
   svg.push('</g></svg>');

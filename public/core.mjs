@@ -1,4 +1,4 @@
-import { createKnockoutStage } from './knockout.mjs';
+import { createKnockoutStage, ensureThirdPlace, getKnockoutMatches } from './knockout.mjs';
 
 export const STORAGE_KEY = 'pku-football-standings-v1';
 
@@ -163,7 +163,8 @@ export function migrateState(state) {
       }
     }
     for (const season of getCompetitionSeasons(item)) {
-      if (season.knockout || !['men-freshman-cup', 'women-pku-cup'].includes(item.id)) continue;
+      if (season.knockout) { ensureThirdPlace(season.knockout); continue; }
+      if (!['men-freshman-cup', 'women-pku-cup'].includes(item.id)) continue;
       const title = item.id === 'men-freshman-cup'
         ? season === item ? '2026年北京大学“新生杯”男足淘汰赛晋级图' : `${season.season}赛季北京大学“新生杯”男足淘汰赛晋级图`
         : season === item ? '2026年北京大学“北大杯”女足季后赛淘汰赛晋级图' : `${season.season}赛季北京大学“北大杯”女足季后赛淘汰赛晋级图`;
@@ -196,7 +197,7 @@ export function resetCompetition(current) {
   const reset = { ...resetScores(current), additionalSeasons: [], ...(current.placement ? { placement: resetScores(current.placement) } : {}) };
   if (reset.knockout) {
     reset.knockout.disciplineDeductions = {};
-    for (const match of reset.knockout.rounds.flatMap(round => round.matches)) {
+    for (const match of getKnockoutMatches(ensureThirdPlace(reset.knockout))) {
       delete match.tiebreakWinner;
       delete match.penalties;
       match.legs = match.legs.map(() => ({ homeScore: null, awayScore: null,

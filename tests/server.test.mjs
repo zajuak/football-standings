@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { openDatabase, mergeDatabase, mergeRecords, databaseSummary, RECORD_COLUMNS } from '../server/database.mjs';
 import { createBackend } from '../server/http.mjs';
 import { createInitialState } from '../public/core.mjs';
+import { setKnockoutTeam, setKnockoutScore, setKnockoutPenalties, getKnockoutBracket } from '../public/knockout.mjs';
 
 function directory(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'standings-backend-'));
@@ -68,6 +69,32 @@ test('HTTP 层拒绝无效 JSON、超限请求和不支持的方法', async t =>
   assert.equal((await server.post('x'.repeat(2_000_001))).status, 413);
   assert.equal((await fetch(`${server.url}/api/records`, { method: 'DELETE' })).status, 405);
   assert.equal((await server.get()).revision, 0);
+});
+
+test('季军赛比分与点球通过真实 HTTP 保存并在重启后完整读取', async t => {
+  const filename = path.join(directory(t), 'third-place.sqlite');
+  const first = await start(t, filename, { readOnly: false });
+  const state = createInitialState(), stage = state.competitions[1].knockout;
+  for (const [i, match] of stage.rounds[0].matches.entries()) {
+    setKnockoutTeam(stage, { matchId: match.id, name: `主${i}` });
+    setKnockoutTeam(stage, { matchId: match.id, side: 'away', name: `客${i}` });
+    for (let leg = 0; leg < 2; leg++) {
+      setKnockoutScore(stage, match.id, leg, 'home', 1);
+      setKnockoutScore(stage, match.id, leg, 'away', 0);
+    }
+  }
+  setKnockoutScore(stage, stage.thirdPlace.id, 0, 'home', 1);
+  setKnockoutScore(stage, stage.thirdPlace.id, 0, 'away', 1);
+  setKnockoutPenalties(stage, stage.thirdPlace.id, 'home', 3);
+  setKnockoutPenalties(stage, stage.thirdPlace.id, 'away', 4);
+  assert.equal((await first.post(submission('third-place', 0, state))).status, 200);
+  await first.close();
+  const second = await start(t, filename, { readOnly: false });
+  const saved = (await second.get()).state;
+  assert.deepEqual(saved, state);
+  assert.equal(getKnockoutBracket(saved.competitions[1].knockout).thirdPlace.winnerName, '客1');
+  assert.equal((await second.post(submission('third-place-repeat', 1, saved))).status, 200);
+  assert.equal((await second.get('?history=1&full=1')).items.length, 1);
 });
 
 test('独立校园版同源提供网页、资源和可写接口，不暴露源码、数据库或符号链接外的文件', async t => {

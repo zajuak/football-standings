@@ -244,7 +244,7 @@ test('晋级图保留空白气泡、隐藏赛段标题，左右比分镜像且�
   const stage=createKnockoutStage('men-freshman-cup','男足');
   let {svg}=buildKnockoutPoster(stage);
   assert.doesNotMatch(svg,/待晋级|待填球队|待填轮空球队|>–</);
-  assert.equal([...svg.matchAll(/<rect\b[^>]*\brx="22"/g)].length,22);
+  assert.equal([...svg.matchAll(/<rect\b[^>]*\brx="22"/g)].length,24);
   assert.doesNotMatch(svg,/>十二进八<|>八进四<|>半决赛<|>决赛</);
   const paths=[...svg.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]);
   assert.ok(paths.length>0);assert.ok(paths.every(path=>!/[CQASLT]/i.test(path)));

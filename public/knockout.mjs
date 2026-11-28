@@ -56,44 +56,66 @@ function womenKnockout() {
 
 export function createKnockoutStage(competitionId, title, date = '') {
   const rounds = competitionId === 'women-pku-cup' ? womenKnockout() : menKnockout();
-  return { title, date, rounds, disciplineDeductions: {} };
+  return ensureThirdPlace({ title, date, rounds, disciplineDeductions: {} });
+}
+
+function thirdPlaceMatch(knockout) {
+  const semifinals = knockout.rounds.at(-2).matches;
+  const id = knockout.rounds.at(-1).matches[0].id.replace(/-final$/, '-third-place');
+  return match(id, 1, { loser: semifinals[0].id }, { loser: semifinals[1].id });
+}
+
+export function ensureThirdPlace(knockout) {
+  knockout.thirdPlace ??= thirdPlaceMatch(knockout);
+  return knockout;
+}
+
+export function getKnockoutMatches(knockout) {
+  return [...knockout.rounds.flatMap(round => round.matches), ...(knockout.thirdPlace ? [knockout.thirdPlace] : [])];
+}
+
+export function knockoutResultLabel(match) {
+  return match.id.endsWith('-third-place') ? '季军' : match.id.endsWith('-final') ? '冠军' : '晋级';
 }
 
 export function getKnockoutBracket(knockout) {
   const byes = new Map(knockout.rounds.flatMap(round => round.byes ?? []).map(bye => [bye.id, bye.name]));
   const winners = new Map();
+  const losers = new Map();
+  const resolveMatch = match => {
+    const resolve = side => {
+      const source = match[`${side}Source`];
+      if (source?.bye) return { name: byes.get(source.bye) ?? '', editable: false, source };
+      if (source?.winner) return { name: winners.get(source.winner) ?? '', editable: false, source };
+      if (source?.loser) return { name: losers.get(source.loser) ?? '', editable: false, source };
+      return { name: match[`${side}Name`] ?? '', editable: true, source: null };
+    };
+    const home = resolve('home');
+    const away = resolve('away');
+    const completed = match.legs.every(leg => Number.isInteger(leg.homeScore) && Number.isInteger(leg.awayScore));
+    const homeAggregate = match.legs.reduce((total, leg) => total + (leg.homeScore ?? 0), 0);
+    const awayAggregate = match.legs.reduce((total, leg) => total + (leg.awayScore ?? 0), 0);
+    const penaltiesStarted = ['homeScore', 'awayScore'].some(key => match.penalties?.[key] != null);
+    const penaltiesCompleted = ['homeScore', 'awayScore'].every(key => Number.isInteger(match.penalties?.[key])) && match.penalties.homeScore !== match.penalties.awayScore;
+    const winnerName = completed && home.name && away.name
+      ? homeAggregate !== awayAggregate ? homeAggregate > awayAggregate ? home.name : away.name
+        : penaltiesStarted ? penaltiesCompleted ? match.penalties.homeScore > match.penalties.awayScore ? home.name : away.name : ''
+          : match.tiebreakWinner === 'home' ? home.name : match.tiebreakWinner === 'away' ? away.name : ''
+      : '';
+    const result = { ...match, home, away, homeAggregate, awayAggregate, completed, penaltiesStarted, penaltiesCompleted, winnerName };
+    winners.set(match.id, winnerName);
+    losers.set(match.id, winnerName ? winnerName === home.name ? away.name : home.name : '');
+    return result;
+  };
   const rounds = knockout.rounds.map(round => ({
-    ...round,
-    matches: round.matches.map(match => {
-      const resolve = side => {
-        const source = match[`${side}Source`];
-        if (source?.bye) return { name: byes.get(source.bye) ?? '', editable: false, source };
-        if (source?.winner) return { name: winners.get(source.winner) ?? '', editable: false, source };
-        return { name: match[`${side}Name`] ?? '', editable: true, source: null };
-      };
-      const home = resolve('home');
-      const away = resolve('away');
-      const completed = match.legs.every(leg => Number.isInteger(leg.homeScore) && Number.isInteger(leg.awayScore));
-      const homeAggregate = match.legs.reduce((total, leg) => total + (leg.homeScore ?? 0), 0);
-      const awayAggregate = match.legs.reduce((total, leg) => total + (leg.awayScore ?? 0), 0);
-      const penaltiesStarted = ['homeScore', 'awayScore'].some(key => match.penalties?.[key] != null);
-      const penaltiesCompleted = ['homeScore', 'awayScore'].every(key => Number.isInteger(match.penalties?.[key])) && match.penalties.homeScore !== match.penalties.awayScore;
-      const winnerName = completed && home.name && away.name
-        ? homeAggregate !== awayAggregate ? homeAggregate > awayAggregate ? home.name : away.name
-          : penaltiesStarted ? penaltiesCompleted ? match.penalties.homeScore > match.penalties.awayScore ? home.name : away.name : ''
-            : match.tiebreakWinner === 'home' ? home.name : match.tiebreakWinner === 'away' ? away.name : ''
-        : '';
-      const result = { ...match, home, away, homeAggregate, awayAggregate, completed, penaltiesStarted, penaltiesCompleted, winnerName };
-      winners.set(match.id, winnerName);
-      return result;
-    }),
+    ...round, matches: round.matches.map(resolveMatch),
   }));
-  return { ...knockout, rounds };
+  return { ...knockout, rounds, thirdPlace: resolveMatch(knockout.thirdPlace ?? thirdPlaceMatch(knockout)) };
 }
 
 export function getKnockoutSummary(knockout) {
   const bracket = getKnockoutBracket(knockout);
-  const matches = bracket.rounds.flatMap(round => round.matches);
+  const matches = getKnockoutMatches(bracket);
   return { played: matches.filter(match => match.winnerName).length, total: matches.length };
 }
 
@@ -107,12 +129,13 @@ function renameDiscipline(knockout, previous, next) {
 // A later result belongs to its two participants. Never apply it to a different
 // qualifier after an earlier team/result changes. Same-winner corrections keep it.
 function updateParticipants(knockout, update) {
-  const before = new Map(getKnockoutBracket(knockout).rounds.flatMap(round => round.matches)
+  ensureThirdPlace(knockout);
+  const before = new Map(getKnockoutMatches(getKnockoutBracket(knockout))
     .map(match => [match.id, [match.home.name, match.away.name]]));
   update();
   let clearedMatches = 0;
-  for (const round of knockout.rounds) {
-    const current = new Map(getKnockoutBracket(knockout).rounds.flatMap(item => item.matches).map(match => [match.id, match]));
+  for (const round of [...knockout.rounds, { matches: [knockout.thirdPlace] }]) {
+    const current = new Map(getKnockoutMatches(getKnockoutBracket(knockout)).map(match => [match.id, match]));
     for (const match of round.matches) {
       const previous = before.get(match.id);
       const next = current.get(match.id);
@@ -145,7 +168,7 @@ export function setKnockoutTeam(knockout, { matchId, byeId, side = 'home', name 
       bye.name = name;
     });
   }
-  const match = knockout.rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const match = getKnockoutMatches(ensureThirdPlace(knockout)).find(item => item.id === matchId);
   if (!match || match[`${side}Source`]) throw new Error('该对阵位置由上一轮晋级球队决定。');
   const key = `${side}Name`;
   return updateParticipants(knockout, () => {
@@ -155,12 +178,12 @@ export function setKnockoutTeam(knockout, { matchId, byeId, side = 'home', name 
 }
 
 export function setKnockoutScore(knockout, matchId, legIndex, side, value) {
-  const match = knockout.rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const match = getKnockoutMatches(ensureThirdPlace(knockout)).find(item => item.id === matchId);
   const leg = match?.legs[legIndex];
   if (!leg || !['home', 'away'].includes(side)) throw new Error('未找到要修改的比分。');
   const score = value === '' || value == null ? null : Number(value);
   if (score !== null && (!Number.isInteger(score) || score < 0 || score > 99)) throw new Error('比分须为 0–99 之间的整数。');
-  const resolved = getKnockoutBracket(knockout).rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const resolved = getKnockoutMatches(getKnockoutBracket(knockout)).find(item => item.id === matchId);
   if (score !== null && (!resolved.home.name.trim() || !resolved.away.name.trim())) throw new Error('请先确定本场两支球队，再填写比分。');
   return updateParticipants(knockout, () => {
     if (leg[`${side}Score`] !== score) { delete match.tiebreakWinner; delete match.penalties; }
@@ -169,8 +192,8 @@ export function setKnockoutScore(knockout, matchId, legIndex, side, value) {
 }
 
 export function setKnockoutTiebreak(knockout, matchId, side) {
-  const match = knockout.rounds.flatMap(round => round.matches).find(item => item.id === matchId);
-  const resolved = getKnockoutBracket(knockout).rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const match = getKnockoutMatches(ensureThirdPlace(knockout)).find(item => item.id === matchId);
+  const resolved = getKnockoutMatches(getKnockoutBracket(knockout)).find(item => item.id === matchId);
   if (!match || !['', 'home', 'away'].includes(side) || !resolved.completed || !resolved.home.name.trim() || !resolved.away.name.trim() || resolved.homeAggregate !== resolved.awayAggregate || resolved.penaltiesStarted) throw new Error('请先录入完整的平局比分；已填写点球比分时将自动确定晋级球队。');
   return updateParticipants(knockout, () => {
     if (side) match.tiebreakWinner = side;
@@ -179,8 +202,8 @@ export function setKnockoutTiebreak(knockout, matchId, side) {
 }
 
 export function setKnockoutPenalties(knockout, matchId, side, value) {
-  const match = knockout.rounds.flatMap(round => round.matches).find(item => item.id === matchId);
-  const resolved = getKnockoutBracket(knockout).rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const match = getKnockoutMatches(ensureThirdPlace(knockout)).find(item => item.id === matchId);
+  const resolved = getKnockoutMatches(getKnockoutBracket(knockout)).find(item => item.id === matchId);
   if (!match || !['home', 'away'].includes(side) || !resolved.completed || !resolved.home.name.trim() || !resolved.away.name.trim() || resolved.homeAggregate !== resolved.awayAggregate) throw new Error('请先录入完整的平局比分，再填写点球大战比分。');
   const score = value === '' || value == null ? null : Number(value);
   if (score !== null && (!Number.isInteger(score) || score < 0 || score > 99)) throw new Error('点球比分须为 0–99 之间的整数。');
@@ -192,7 +215,7 @@ export function setKnockoutPenalties(knockout, matchId, side, value) {
 }
 
 export function setKnockoutCards(knockout, matchId, legIndex, side, cards) {
-  const match = knockout.rounds.flatMap(round => round.matches).find(item => item.id === matchId);
+  const match = getKnockoutMatches(ensureThirdPlace(knockout)).find(item => item.id === matchId);
   const leg = match?.legs[legIndex];
   if (!leg || !['home', 'away'].includes(side)) throw new Error('未找到要修改的红黄牌记录。');
   const validated = {};
@@ -207,7 +230,7 @@ export function setKnockoutCards(knockout, matchId, legIndex, side, cards) {
 export function setKnockoutDiscipline(knockout, name, value) {
   const deduction = Number(value);
   if (!Number.isInteger(deduction) || deduction < 0 || deduction > 99) throw new Error('纪律处罚扣分须为 0–99 之间的整数。');
-  const names = getKnockoutBracket(knockout).rounds.flatMap(round => round.matches.flatMap(match => [match.home.name, match.away.name])).filter(Boolean);
+  const names = getKnockoutMatches(getKnockoutBracket(knockout)).flatMap(match => [match.home.name, match.away.name]).filter(Boolean);
   if (!names.includes(name)) throw new Error('未找到要设置纪律处罚的球队。');
   knockout.disciplineDeductions = { ...knockout.disciplineDeductions, [name]: deduction };
 }
@@ -215,7 +238,7 @@ export function setKnockoutDiscipline(knockout, name, value) {
 export function getKnockoutFairPlay(knockout) {
   const bracket = getKnockoutBracket(knockout);
   const rows = new Map();
-  for (const match of bracket.rounds.flatMap(round => round.matches)) {
+  for (const match of getKnockoutMatches(bracket)) {
     for (const side of ['home', 'away']) {
       const name = match[side].name;
       if (name && !rows.has(name)) rows.set(name, { name, played: 0, fairPlayPoints: 0 });

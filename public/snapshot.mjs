@@ -1,5 +1,5 @@
 import { isValidState, isValidSeasonName } from './core.mjs';
-import { createKnockoutStage, getKnockoutBracket } from './knockout.mjs';
+import { createKnockoutStage, getKnockoutBracket, getKnockoutMatches } from './knockout.mjs';
 function validStage(stage, allowEmpty = false) {
   if (typeof stage.title !== 'string' || typeof stage.date !== 'string' || !Array.isArray(stage.groups) || !Array.isArray(stage.matches) || (!allowEmpty && !stage.groups.length)) return false;
   const unique = values => new Set(values).size === values.length;
@@ -39,38 +39,42 @@ function validKnockout(stage, competitionId) {
     !Object.entries(knockout.disciplineDeductions).every(([name, value]) => name.length > 0 && name.length <= 30 && Number.isInteger(value) && value >= 0 && value <= 99))) return false;
   const validSource = (source, expected) => expected == null ? source == null : source && !Array.isArray(source) &&
     Object.keys(source).length === 1 && Object.entries(expected).every(([key, value]) => source[key] === value);
+  const validMatch = (match, target) => {
+    if (!match || typeof match !== 'object') return false;
+    if (match.id !== target.id || !Array.isArray(match.legs) || match.legs.length !== target.legs.length ||
+      (match.tiebreakWinner != null && !['home', 'away'].includes(match.tiebreakWinner))) return false;
+    if (match.penalties != null && (typeof match.penalties !== 'object' || Array.isArray(match.penalties) ||
+      Object.keys(match.penalties).some(key => !['homeScore', 'awayScore'].includes(key)) ||
+      !['homeScore', 'awayScore'].every(key => match.penalties[key] == null || (Number.isInteger(match.penalties[key]) && match.penalties[key] >= 0 && match.penalties[key] <= 99)))) return false;
+    if (!['home', 'away'].every(side => {
+      if (!validSource(match[`${side}Source`], target[`${side}Source`])) return false;
+      const name = match[`${side}Name`];
+      if (target[`${side}Source`]) return name == null || name === '';
+      if (!validName(name)) return false;
+      if (name.trim()) entrants.push(name.trim());
+      return true;
+    })) return false;
+    return match.legs.every(leg => ['homeScore', 'awayScore'].every(key => leg[key] == null || (Number.isInteger(leg[key]) && leg[key] >= 0 && leg[key] <= 99)) &&
+      ['home', 'away'].every(side => validKnockoutCards(leg[`${side}Cards`])));
+  };
   const structureValid = knockout.rounds.every((round, roundIndex) => {
     const expected = template.rounds[roundIndex];
     if (round.id !== expected.id || typeof round.name !== 'string' || !Array.isArray(round.matches) || round.matches.length !== expected.matches.length) return false;
     const byes = round.byes ?? [];
     if (!Array.isArray(byes) || byes.length !== (expected.byes?.length ?? 0) || !byes.every((bye, index) => bye.id === expected.byes[index].id && validName(bye.name))) return false;
     entrants.push(...byes.map(bye => bye.name.trim()).filter(Boolean));
-    return round.matches.every((match, matchIndex) => {
-      const target = expected.matches[matchIndex];
-      if (match.id !== target.id || !Array.isArray(match.legs) || match.legs.length !== target.legs.length ||
-        (match.tiebreakWinner != null && !['home', 'away'].includes(match.tiebreakWinner))) return false;
-      if (match.penalties != null && (typeof match.penalties !== 'object' || Array.isArray(match.penalties) ||
-        Object.keys(match.penalties).some(key => !['homeScore', 'awayScore'].includes(key)) ||
-        !['homeScore', 'awayScore'].every(key => match.penalties[key] == null || (Number.isInteger(match.penalties[key]) && match.penalties[key] >= 0 && match.penalties[key] <= 99)))) return false;
-      if (!['home', 'away'].every(side => {
-        if (!validSource(match[`${side}Source`], target[`${side}Source`])) return false;
-        const name = match[`${side}Name`];
-        if (target[`${side}Source`]) return name == null || name === '';
-        if (!validName(name)) return false;
-        if (name.trim()) entrants.push(name.trim());
-        return true;
-      })) return false;
-      return match.legs.every(leg => ['homeScore', 'awayScore'].every(key => leg[key] == null || (Number.isInteger(leg[key]) && leg[key] >= 0 && leg[key] <= 99)) &&
-        ['home', 'away'].every(side => validKnockoutCards(leg[`${side}Cards`])));
-    });
+    return round.matches.every((match, matchIndex) => validMatch(match, expected.matches[matchIndex]));
   });
   if (!structureValid || new Set(entrants).size !== entrants.length) return false;
+  // Older immutable snapshots have no thirdPlace. New snapshots must use the
+  // two semifinal losers; never accept arbitrary or cyclic sources.
+  if (knockout.thirdPlace != null && !validMatch(knockout.thirdPlace, template.thirdPlace)) return false;
   // These are the only supported bracket layouts. Verifying their references
   // above also prevents cyclic/missing sources from crashing poster rendering.
-  return getKnockoutBracket(knockout).rounds.every(round => round.matches.every(match =>
+  return getKnockoutMatches(getKnockoutBracket(knockout)).every(match =>
     (!match.legs.some(leg => leg.homeScore != null || leg.awayScore != null) || (match.home.name.trim() && match.away.name.trim())) &&
     (match.tiebreakWinner == null || (match.completed && match.homeAggregate === match.awayAggregate && match.home.name.trim() && match.away.name.trim())) &&
-    (!match.penaltiesStarted || (match.completed && match.homeAggregate === match.awayAggregate && match.home.name.trim() && match.away.name.trim() && match.tiebreakWinner == null))));
+    (!match.penaltiesStarted || (match.completed && match.homeAggregate === match.awayAggregate && match.home.name.trim() && match.away.name.trim() && match.tiebreakWinner == null)));
 }
 
 function validStages(stage, competitionId) {

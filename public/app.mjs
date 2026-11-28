@@ -3,7 +3,7 @@ import {
   formatFairPlay, getActiveCompetition, getCompetitionSeason, getCompetitionSeasons, getCompetitionStage, getMatchFairPlay, isValidState, migrateState, updateResult,
 } from './core.mjs';
 import { buildKnockoutPoster, buildPoster, escapeXml } from './poster.mjs';
-import { getKnockoutBracket, getKnockoutSummary, setKnockoutCards, setKnockoutDiscipline, setKnockoutScore, setKnockoutTeam, setKnockoutTiebreak, setKnockoutPenalties } from './knockout.mjs';
+import { getKnockoutBracket, getKnockoutMatches, getKnockoutSummary, knockoutResultLabel, setKnockoutCards, setKnockoutDiscipline, setKnockoutScore, setKnockoutTeam, setKnockoutTiebreak, setKnockoutPenalties } from './knockout.mjs';
 import { getSeasonFairPlay } from './fair-play.mjs';
 import { validSnapshot } from './snapshot.mjs';
 import { CloudSync } from './cloud-sync.mjs';
@@ -172,7 +172,7 @@ function renderPreview() {
   $('preview-subtitle').textContent = knockout ? '按比赛轮次排列 · 自动显示晋级球队' : 'A4 竖版 · 与 Word 版式一致';
   $('preview-notes-label').textContent = knockout ? '晋级规则' : '排序规则';
   $('preview-notes-content').innerHTML = knockout
-    ? '<p>胜者自动进入下一轮。女足四进二采用双回合总比分，决赛为单回合；平局时录入点球大战比分，图片以 1(4) 的形式显示。点球不计入比赛进球和公平竞赛场次。</p><p>修改前轮结果使后续参赛球队发生变化时，会清空受影响场次的旧比分、点球和红黄牌，请重新录入。</p>'
+    ? '<p>胜者自动进入下一轮，半决赛负者自动进入单回合季军赛。女足四进二采用双回合总比分，决赛为单回合；平局时录入点球大战比分，图片以 1(4) 的形式显示。点球不计入比赛进球和公平竞赛场次，季军赛计入本赛季公平竞赛积分。</p><p>修改前轮结果使后续参赛球队发生变化时，会清空受影响场次的旧比分、点球和红黄牌，请重新录入。</p>'
     : '<p>两队同分先比相互比赛积分；三队及以上先比相关球队间积分、净胜球、进球数，再比总净胜球、总进球和公平竞赛积分。</p><p>组间比较按积分、净胜球、进球数、公平竞赛积分排序；小组人数不等时，较多球队小组剔除与本组末位的比赛成绩，公平竞赛积分不剔除。</p>';
   elements.poster.setAttribute('aria-label', knockout ? '淘汰赛晋级图预览' : '积分榜图片预览');
   if (knockout) {
@@ -333,7 +333,8 @@ function renderKnockoutFairPlay() {
 
 function renderKnockoutEditor() {
   const bracket = getKnockoutBracket(competition());
-  $('knockout-editor').innerHTML = bracket.rounds.map(round => `
+  const rounds = [...bracket.rounds, { name: '季军赛 · 单回合', matches: [bracket.thirdPlace] }];
+  $('knockout-editor').innerHTML = rounds.map(round => `
     <section class="knockout-round">
       <h3>${escapeXml(round.name)}</h3>
       ${round.byes?.length ? `<div class="knockout-byes">${round.byes.map((bye, index) => `
@@ -346,7 +347,7 @@ function renderKnockoutEditor() {
             const label = `${round.name} 对阵 ${matchIndex + 1} ${side === 'home' ? '球队一' : '球队二'}`;
             return team.editable
               ? `<input type="text" maxlength="30" data-knockout-team="${escapeXml(match.id)}" data-side="${side}" value="${escapeXml(team.name)}" placeholder="待填球队" aria-label="${escapeXml(label)}">`
-              : `<div class="knockout-derived${team.name ? '' : ' is-pending'}" data-derived-side="${side}" title="由上一轮晋级球队决定">${escapeXml(team.name || '待晋级')}</div>`;
+              : `<div class="knockout-derived${team.name ? '' : ' is-pending'}" data-derived-side="${side}" title="${team.source?.loser ? '由半决赛负者决定' : '由上一轮晋级球队决定'}">${escapeXml(team.name || (team.source?.loser ? '待半决赛结束' : '待晋级'))}</div>`;
           }).join('')}</div>
           <div class="knockout-legs">${match.legs.map((leg, legIndex) => {
             const hasCards = ['home', 'away'].some(side => Object.values(leg[`${side}Cards`] ?? {}).some(value => Number(value) > 0));
@@ -370,27 +371,23 @@ function renderKnockoutEditor() {
           }).join('')}</div>
           <div class="knockout-penalties" hidden>
             <div class="knockout-leg"><span>点球大战</span><div>${['home', 'away'].map((side, index) => `${index ? '<b>:</b>' : ''}<input type="number" min="0" max="99" step="1" inputmode="numeric" data-knockout-penalties="${escapeXml(match.id)}" data-side="${side}" value="${match.penalties?.[`${side}Score`] ?? ''}" aria-label="${escapeXml(round.name)} 对阵 ${matchIndex + 1} ${side === 'home' ? '球队一' : '球队二'}点球比分">`).join('')}</div></div>
-            <p>填写完整点球比分后自动晋级，点球数显示在比赛比分后的括号内。</p>
+            <p>填写完整点球比分后自动确定胜者，点球数显示在比赛比分后的括号内。</p>
           </div>
-          <label class="field knockout-tiebreak" hidden><span>未录点球时手动确认晋级（兼容已有记录）</span><select data-knockout-tiebreak="${escapeXml(match.id)}" aria-label="${escapeXml(round.name)} 对阵 ${matchIndex + 1} 平局晋级球队"></select></label>
-          <p class="knockout-advancement${match.winnerName ? ' is-winner' : ''}">${match.winnerName
-            ? `${match.legs.length === 2 ? `总比分 ${match.homeAggregate} : ${match.awayAggregate} · ` : ''}晋级：${escapeXml(match.winnerName)}`
-            : match.completed && match.home.name && match.away.name && match.homeAggregate === match.awayAggregate
-              ? `${match.legs.length === 2 ? '总比分' : '比分'}相同，暂未产生晋级球队`
-              : '填写完整比分后自动确定晋级球队'}</p>
+          <label class="field knockout-tiebreak" hidden><span>未录点球时手动确认胜者（兼容已有记录）</span><select data-knockout-tiebreak="${escapeXml(match.id)}" aria-label="${escapeXml(round.name)} 对阵 ${matchIndex + 1} 平局胜出球队"></select></label>
+          <p class="knockout-advancement"></p>
         </article>`).join('')}</div>
     </section>`).join('');
   refreshKnockoutEditor();
 }
 
 function refreshKnockoutEditor() {
-  const matches = new Map(getKnockoutBracket(competition()).rounds.flatMap(round => round.matches).map(match => [match.id, match]));
+  const matches = new Map(getKnockoutMatches(getKnockoutBracket(competition())).map(match => [match.id, match]));
   for (const article of $('knockout-editor').querySelectorAll('[data-knockout-match]')) {
     const match = matches.get(article.dataset.knockoutMatch);
     const pending = !match.home.name.trim() || !match.away.name.trim();
     for (const node of article.querySelectorAll('[data-derived-side]')) {
       const name = match[node.dataset.derivedSide].name;
-      node.textContent = name || '待晋级';
+      node.textContent = name || (match[node.dataset.derivedSide].source?.loser ? '待半决赛结束' : '待晋级');
       node.classList.toggle('is-pending', !name);
     }
     for (const node of article.querySelectorAll('[data-card-team]')) node.textContent = match[node.dataset.cardTeam].name || (node.dataset.cardTeam === 'home' ? '球队一' : '球队二');
@@ -420,8 +417,8 @@ function refreshKnockoutEditor() {
     select.value = match.tiebreakWinner ?? '';
     const status = article.querySelector('.knockout-advancement');
     status.classList.toggle('is-winner', Boolean(match.winnerName));
-    status.textContent = match.winnerName ? `${match.legs.length === 2 ? `总比分 ${match.homeAggregate} : ${match.awayAggregate} · ` : ''}${match.penaltiesCompleted ? `点球 ${match.penalties.homeScore} : ${match.penalties.awayScore} · ` : tied ? '平局决胜 · ' : ''}晋级：${match.winnerName}`
-      : tied ? '比分相同，请填写决出胜负的点球大战比分' : pending ? '等待两支参赛球队确定' : '填写完整比分后自动确定晋级球队';
+    status.textContent = match.winnerName ? `${match.legs.length === 2 ? `总比分 ${match.homeAggregate} : ${match.awayAggregate} · ` : ''}${match.penaltiesCompleted ? `点球 ${match.penalties.homeScore} : ${match.penalties.awayScore} · ` : tied ? '平局决胜 · ' : ''}${knockoutResultLabel(match)}：${match.winnerName}`
+      : tied ? '比分相同，请填写决出胜负的点球大战比分' : pending ? '等待两支参赛球队确定' : '填写完整比分后自动确定胜者';
   }
   renderKnockoutFairPlay();
   updatePermissions();
