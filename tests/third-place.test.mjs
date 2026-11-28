@@ -50,7 +50,7 @@ test('男女足季军赛只在半决赛分出胜负后接收负者，支持点�
     assert.equal(fairPlay.fairPlayPoints, fairPlay.played * 5 - 2);
     assert.equal(getKnockoutSummary(stage).total, id.startsWith('men') ? 12 : 4);
     const { svg } = buildKnockoutPoster(stage);
-    assert.match(svg, /季军赛/); assert.match(svg, /季军 ·/);
+    assert.match(svg, /季军赛/); assert.doesNotMatch(svg, /冠军 ·|季军 ·/);
     assert.match(svg, /1\(4\)/); assert.match(svg, /1\(3\)/);
     assert.equal((svg.match(/class="champion-crown"/g) ?? []).length, 1);
   }

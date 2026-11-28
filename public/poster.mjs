@@ -263,10 +263,8 @@ export function buildKnockoutPoster(knockout, { date = currentDisplayDate() } = 
     svg.push(text(node.x + pillWidth / 2, node.centerY + 66, legText, { size: 14, color: '#777777' }));
   }
   svg.push(text(center, finalY, 'VS', { size: 56, weight: 700, color: '#b2b2b2' }));
-  if (final.winnerName) svg.push(text(center, finalY + 70, `冠军 · ${final.winnerName}`, { size: 25, weight: 700, color: '#a32636' }));
   svg.push(text(center, thirdPlaceY - 58, '季军赛', { size: 20, weight: 700, color: '#666666' }));
   svg.push(text(center, thirdPlaceY, 'VS', { size: 30, weight: 700, color: '#b2b2b2' }));
-  if (thirdPlace.winnerName) svg.push(text(center, thirdPlaceY + 58, `季军 · ${thirdPlace.winnerName}`, { size: 22, weight: 700, color: '#a32636' }));
   svg.push(text(width - 70, footerY, '北京大学足球协会竞赛部', { size: 20, anchor: 'end', color: '#333333' }));
   svg.push(text(width - 70, footerY + 34, formatChineseDate(date), { size: 20, anchor: 'end', color: '#333333' }));
   svg.push('</g></svg>');

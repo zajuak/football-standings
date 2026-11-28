@@ -154,7 +154,7 @@ test('平局决胜可以指定晋级，改分后撤销旧选择且不会套用�
     setKnockoutTiebreak(stage,id,'home');
   }
   result(stage,'women-final',0,0,0);setKnockoutTiebreak(stage,'women-final','away');
-  assert.match(buildKnockoutPoster(stage).svg,/冠军 · 丙/);
+  assert.match(buildKnockoutPoster(stage).svg,/<title>冠军：丙<\/title>/);
   setKnockoutTiebreak(stage,'women-r4-1','away');
   assert.equal(stage.rounds[1].matches[0].tiebreakWinner,undefined);
   assert.equal(stage.rounds[1].matches[0].legs[0].awayScore,null);
