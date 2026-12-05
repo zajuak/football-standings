@@ -159,29 +159,31 @@
       </details>
     </aside>
 
-    <section class="preview-column" aria-label="积分榜预览区">
-      <div class="preview-toolbar">
-        <div><h2 id="preview-title">积分榜预览</h2><p id="preview-subtitle">A4 竖版 · 与 Word 版式一致</p></div>
-        <div class="export-actions">
-          <button class="button button-secondary" id="download-svg" type="button">导出 SVG</button>
-          <button class="button button-export" id="download-png" type="button">导出高清 PNG</button>
+    <div class="preview-slot">
+      <section class="preview-column" aria-label="积分榜预览区">
+        <div class="preview-toolbar">
+          <div><h2 id="preview-title">积分榜预览</h2><p id="preview-subtitle">A4 竖版 · 与 Word 版式一致</p></div>
+          <div class="export-actions">
+            <button class="button button-secondary" id="download-svg" type="button">导出 SVG</button>
+            <button class="button button-export" id="download-png" type="button">导出高清 PNG</button>
+          </div>
         </div>
-      </div>
-      <div class="preview-view-controls" id="preview-view-controls">
-        <div class="preview-view-switch" role="group" aria-label="积分榜图片类型">
-          <button class="is-active" type="button" data-preview-mode="groups" aria-pressed="true">小组积分榜</button>
-          <button type="button" data-preview-mode="cross-group" aria-pressed="false">组间晋级比较</button>
+        <div class="preview-view-controls" id="preview-view-controls">
+          <div class="preview-view-switch" role="group" aria-label="积分榜图片类型">
+            <button class="is-active" type="button" data-preview-mode="groups" aria-pressed="true">小组积分榜</button>
+            <button type="button" data-preview-mode="cross-group" aria-pressed="false">组间晋级比较</button>
+          </div>
         </div>
-      </div>
-      <p class="comparison-hint" id="comparison-hint" hidden>各小组都添加球队后，即可比较相同名次的球队。</p>
-      <div class="preview-stage">
-        <div class="poster" id="poster" aria-label="积分榜图片预览"></div>
-      </div>
-      <div class="preview-notes">
-        <span id="preview-notes-label">排序规则</span>
-        <div id="preview-notes-content"><p>两队同分先比相互比赛积分；三队及以上先比相关球队间积分、净胜球、进球数，再比总净胜球、总进球和公平竞赛积分。</p><p>组间比较按积分、净胜球、进球数、公平竞赛积分排序；小组人数不等时，较多球队小组剔除与本组末位的比赛成绩，公平竞赛积分不剔除。</p></div>
-      </div>
-    </section>
+        <p class="comparison-hint" id="comparison-hint" hidden>各小组都添加球队后，即可比较相同名次的球队。</p>
+        <div class="preview-stage">
+          <div class="poster" id="poster" aria-label="积分榜图片预览"></div>
+        </div>
+        <div class="preview-notes">
+          <span id="preview-notes-label">排序规则</span>
+          <div id="preview-notes-content"><p>两队同分先比相互比赛积分；三队及以上先比相关球队间积分、净胜球、进球数，再比总净胜球、总进球和公平竞赛积分。</p><p>组间比较按积分、净胜球、进球数、公平竞赛积分排序；小组人数不等时，较多球队小组剔除与本组末位的比赛成绩，公平竞赛积分不剔除。</p></div>
+        </div>
+      </section>
+    </div>
     <section class="panel knockout-fair-play" id="fair-play-panel" aria-labelledby="fair-play-heading" hidden>
       <h3 id="fair-play-heading">本赛季公平竞赛积分总表</h3>
       <p>合并小组赛（女足常规赛）与淘汰赛，按全部已录入场次计算红黄牌后场均积分，再减去两个阶段的纪律扣分。跨阶段按相同队名合并；不包含排位赛，未出场球队暂不排名。</p>

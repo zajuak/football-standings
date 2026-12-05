@@ -234,6 +234,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 #knockout-fair-play-list td:last-child strong { color: var(--blue-dark); font-size: 14px; }
 #knockout-fair-play-list input { width: 50px; min-height: 30px; padding: 4px; text-align: center; font-size: 11px; }
 
+/* Bound sticky positioning to the first grid row, above the full-width table. */
+.preview-slot { min-width: 0; align-self: stretch; }
 .preview-column { position: sticky; top: 20px; min-width: 0; }
 .preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 15px; }
 .preview-toolbar h2 { font-size: 17px; margin: 0 0 4px; }
