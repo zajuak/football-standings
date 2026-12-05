@@ -434,6 +434,7 @@ function renderAll(resetTeams = false) {
   renderCompetition();
   $('match-panel').hidden = knockout;
   $('knockout-panel').hidden = !knockout;
+  $('fair-play-panel').hidden = !knockout;
   $('team-manager').hidden = knockout;
   if (knockout) {
     renderKnockoutEditor();
